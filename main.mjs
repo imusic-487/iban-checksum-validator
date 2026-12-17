@@ -19,6 +19,7 @@ for (let i = 0; i < 26; i++) { VAL[65 + i] = 10 + i; VAL[97 + i] = 10 + i; }
 // The input length is a generous first guess; the buffer doubles if a test
 // of mostly empty lines ever outgrows it.
 let out = Buffer.allocUnsafe(data.length > 1024 ? data.length : 1024);
+let outCap = out.length;   // cached so flush() need not read out.length
 let outPos = 0;
 
 // Per-line state, reset at every LF. A letter's upper-case byte is its
@@ -33,10 +34,11 @@ let acc = 0;        // body (position >= 4) value, reduced mod 97 only
                     // when it grows large (see the loop)
 
 function flush() {
-  if (outPos + 11 > out.length) {
-    const bigger = Buffer.allocUnsafe(out.length * 2);
+  if (outPos + 11 > outCap) {
+    const bigger = Buffer.allocUnsafe(outCap * 2);
     out.copy(bigger);
     out = bigger;
+    outCap = bigger.length;
   }
   if (v0 < 10 || v0 > 35 || v1 < 10 || v1 > 35) {
     // "XX INVALID\n"
@@ -46,12 +48,12 @@ function flush() {
     out[outPos + 9] = 68; out[outPos + 10] = 10;
     outPos += 11;
   } else {
-    const firstFour = (v0 * 100 + v1) * 100 + check;
-    // Body digits are followed by the six digits of the first four chars;
-    // 10^6 mod 97 = 27.
-    const total = ((acc % 97) * 27 + firstFour) % 97;
     out[outPos] = v0 + 55; out[outPos + 1] = v1 + 55; out[outPos + 2] = 32;
-    if (pattern && n >= 15 && n <= 34 && total === 1) {
+    // The checksum is only worth computing when pattern and length pass:
+    // body digits are followed by the six digits of the first four chars,
+    // and 10^6 mod 97 = 27.
+    if (pattern && n >= 15 && n <= 34 &&
+        ((acc % 97) * 27 + (v0 * 100 + v1) * 100 + check) % 97 === 1) {
       // "VALID\n"
       out[outPos + 3] = 86; out[outPos + 4] = 65; out[outPos + 5] = 76;
       out[outPos + 6] = 73; out[outPos + 7] = 68; out[outPos + 8] = 10;
@@ -76,9 +78,10 @@ for (let i = 0; i < len; i++) {
   const val = VAL[b];
   if (n >= 4) {
     // Body character: append its one or two decimal digits to acc.
-    // Reduction is deferred until acc passes 10^12, far inside the exact
-    // integer range of a double even after the next *100, so a line needs
-    // only a reduction or two instead of one per character.
+    // Reduction is deferred until acc passes 9*10^13: the next append
+    // reaches at most 9*10^15 + 35, still an exact integer in a double
+    // (2^53 is about 9.007*10^15), so a line needs only a reduction or
+    // two instead of one per character.
     if (val < 10) {
       acc = acc * 10 + val;
     } else if (val < 36) {
@@ -86,7 +89,7 @@ for (let i = 0; i < len; i++) {
     } else {
       pattern = 0;
     }
-    if (acc > 1000000000000) acc %= 97;
+    if (acc > 90000000000000) acc %= 97;
     n++;
   } else if (n === 0) {
     v0 = val; n = 1;
