@@ -15,6 +15,19 @@ const VAL = new Uint8Array(256).fill(255);
 for (let i = 0; i < 10; i++) VAL[48 + i] = i;
 for (let i = 0; i < 26; i++) { VAL[65 + i] = 10 + i; VAL[97 + i] = 10 + i; }
 
+// Body bytes accumulate branchlessly: acc = acc * MUL[b] + ADD[b], with
+// GOOD[b] clearing the pattern flag. A digit appends one decimal digit
+// (x10), a letter two (x100), and anything else leaves acc untouched
+// (x1 + 0) while marking the line invalid.
+const MUL = new Uint8Array(256).fill(1);
+const ADD = new Uint8Array(256);
+const GOOD = new Uint8Array(256);
+for (let i = 0; i < 10; i++) { MUL[48 + i] = 10; ADD[48 + i] = i; GOOD[48 + i] = 1; }
+for (let i = 0; i < 26; i++) {
+  MUL[65 + i] = 100; ADD[65 + i] = 10 + i; GOOD[65 + i] = 1;
+  MUL[97 + i] = 100; ADD[97 + i] = 10 + i; GOOD[97 + i] = 1;
+}
+
 // Answers are written as bytes: "CC VALID\n" is 9 bytes, "CC INVALID\n" 11.
 // The input length is a generous first guess; the buffer doubles if a test
 // of mostly empty lines ever outgrows it.
@@ -75,30 +88,26 @@ for (let i = 0; i < len; i++) {
   if (b === 32) continue;                // spaces are removed
   if (b === 10) { flush(); continue; }   // LF ends the line
 
-  const val = VAL[b];
   if (n >= 4) {
     // Body character: append its one or two decimal digits to acc.
     // Reduction is deferred until acc passes 9*10^13: the next append
     // reaches at most 9*10^15 + 35, still an exact integer in a double
     // (2^53 is about 9.007*10^15), so a line needs only a reduction or
     // two instead of one per character.
-    if (val < 10) {
-      acc = acc * 10 + val;
-    } else if (val < 36) {
-      acc = acc * 100 + val;
-    } else {
-      pattern = 0;
-    }
+    acc = acc * MUL[b] + ADD[b];
+    pattern &= GOOD[b];
     if (acc > 90000000000000) acc %= 97;
     n++;
   } else if (n === 0) {
-    v0 = val; n = 1;
+    v0 = VAL[b]; n = 1;
   } else if (n === 1) {
-    v1 = val; n = 2;
+    v1 = VAL[b]; n = 2;
   } else if (n === 2) {
+    const val = VAL[b];
     if (val < 10) check = val * 10; else pattern = 0;
     n = 3;
   } else {
+    const val = VAL[b];
     if (val < 10) check += val; else pattern = 0;
     n = 4;
   }

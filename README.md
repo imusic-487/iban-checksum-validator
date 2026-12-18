@@ -12,10 +12,11 @@ characters are not both ASCII letters), and writes the matching `.out`
 file to the output directory (`MAKEFUN_OUTPUT_DIR`, falling back to
 `/output`).
 
-The hot loop walks the input Buffer byte by byte with a 256-entry value
-table (digit 0-9, letter 10-35, anything else invalid), skips spaces,
-tracks the country code, check digits, pattern validity and length, and
-accumulates the body mod 97 with reduction deferred until the accumulator
-passes 10^12. Answers are written as bytes into a preallocated buffer, so
+The hot loop walks the input Buffer byte by byte with 256-entry tables
+(value for the first four characters; multiplier/addend/validity for the
+branchless body accumulation), skips spaces, tracks the country code,
+check digits, pattern validity and length, and accumulates the body
+mod 97 with reduction deferred until the accumulator passes 9*10^13.
+Answers are written as bytes into a preallocated buffer, so
 a ~95,000-line test needs no per-line strings, regex or BigInt. `main.ts`
 is the entrypoint and imports `main.mjs`, where the program lives.
